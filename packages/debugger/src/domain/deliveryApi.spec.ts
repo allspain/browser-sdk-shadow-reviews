@@ -1,5 +1,5 @@
-import { display } from '@datadog/browser-core'
-import { registerCleanupTask, mockClock } from '@datadog/browser-core/test'
+import { display, getGlobalObject } from '@datadog/browser-core'
+import { registerCleanupTask, mockClock, replaceMockable } from '@datadog/browser-core/test'
 import type { Clock } from '@datadog/browser-core/test'
 import { getProbes, clearProbes } from './probes'
 import type { Probe } from './probes'
@@ -46,6 +46,12 @@ describe('deliveryApi', () => {
   })
 
   describe('startDeliveryApiPolling', () => {
+    it('should not start polling when location is not available', () => {
+      replaceMockable(getGlobalObject, (() => ({})) as unknown as typeof getGlobalObject)
+      startDeliveryApiPolling(makeConfig())
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
     it('should make an initial POST request to the delivery API', () => {
       startDeliveryApiPolling(makeConfig())
 
