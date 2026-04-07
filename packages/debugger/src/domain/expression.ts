@@ -301,7 +301,8 @@ function accessProperty(variable: string, keyOrIndex: string, allowMapAccess: bo
 
 function guardAgainstPropertyAccessSideEffects(variable: string, propertyName: string): string {
   return `((val, key) => {
-    if (Object.getOwnPropertyDescriptor(val, key)?.get !== undefined) {
+    const desc = Object.getOwnPropertyDescriptor(val, key);
+    if (desc && desc.get !== undefined) {
       throw new Error('Possibility of side effect')
     } else {
       return val[key]

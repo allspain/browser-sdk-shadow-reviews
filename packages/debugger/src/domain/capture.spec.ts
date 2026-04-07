@@ -37,11 +37,19 @@ describe('capture', () => {
     })
 
     it('should capture bigint', () => {
+      if (typeof BigInt === 'undefined') {
+        pending('BigInt is not supported in this browser')
+        return
+      }
       const result = capture(BigInt(123), defaultOpts)
       expect(result).toEqual({ type: 'bigint', value: '123' })
     })
 
     it('should capture symbol', () => {
+      if (!('description' in Symbol.prototype)) {
+        pending('Symbol.description is not supported in this browser')
+        return
+      }
       const sym = Symbol('test')
       const result = capture(sym, defaultOpts)
       expect(result).toEqual({ type: 'symbol', value: 'test' })
@@ -124,6 +132,10 @@ describe('capture', () => {
       const cause = new Error('cause error')
       // @ts-expect-error - cause is not a valid argument for Error constructor
       const error = new Error('main error', { cause })
+      if ((error as any).cause === undefined) {
+        pending('Error cause is not supported in this browser')
+        return
+      }
       const result = capture(error, defaultOpts) as any
 
       expect(result.fields.cause).toEqual({
@@ -290,6 +302,10 @@ describe('capture', () => {
     })
 
     it('should handle objects with symbol keys', () => {
+      if (!('description' in Symbol.prototype)) {
+        pending('Symbol.description is not supported in this browser')
+        return
+      }
       const sym = Symbol('test')
       const obj = { [sym]: 'value' }
       const result = capture(obj, defaultOpts) as any
@@ -511,6 +527,10 @@ describe('captureFields', () => {
   })
 
   it('should handle symbol keys', () => {
+    if (!('description' in Symbol.prototype)) {
+      pending('Symbol.description is not supported in this browser')
+      return
+    }
     const sym = Symbol('test')
     const obj = { [sym]: 'symbolValue' }
     const result = captureFields(obj, defaultOpts)
