@@ -28,6 +28,7 @@ const APPS: AppConfig[] = [
   { name: 'nextjs' },
   { name: 'angular-app' },
   { name: 'vue-router-app' },
+  { name: 'instrumentation-overhead' },
 
   // React Router apps
   { name: 'react-router-v6-app' },
@@ -120,9 +121,13 @@ function buildApp(appName: string) {
   // so local packages are marked as optional peer dependencies and only installed when we build the test apps
   const packageJson = JSON.parse(fs.readFileSync(path.join(appPath, 'package.json'), 'utf-8'))
   if (packageJson.peerDependencies) {
-    // For each peer dependency, install it
+    // For each peer dependency, install it.
+    // Use the resolution path when available so that unpublished packages (e.g. new packages
+    // that only exist locally as .tgz files) can be installed without hitting the registry.
     for (const [name] of Object.entries(packageJson.peerDependencies)) {
-      command`yarn add -D ${name}`.withCurrentWorkingDirectory(appPath).run()
+      const resolution = packageJson.resolutions?.[name]
+      const dep = resolution ? `${name}@${resolution}` : name
+      command`yarn add -D ${dep}`.withCurrentWorkingDirectory(appPath).run()
     }
     // revert package.json & yarn.lock changes if they are versioned
     const areFilesVersioned = command`git ls-files package.json yarn.lock`.withCurrentWorkingDirectory(appPath).run()
