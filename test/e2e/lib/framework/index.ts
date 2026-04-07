@@ -1,5 +1,9 @@
 export { createTest } from './createTest'
-export { DEFAULT_RUM_CONFIGURATION, DEFAULT_LOGS_CONFIGURATION } from '../helpers/configuration'
+export {
+  DEFAULT_RUM_CONFIGURATION,
+  DEFAULT_LOGS_CONFIGURATION,
+  DEFAULT_DEBUGGER_CONFIGURATION,
+} from '../helpers/configuration'
 export { createExtension } from './createExtension'
 export { createWorker } from './createWorker'
 export {
