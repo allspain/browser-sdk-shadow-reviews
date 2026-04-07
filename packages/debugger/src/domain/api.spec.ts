@@ -24,9 +24,13 @@ describe('api', () => {
       version: '1.0.0',
       getInternalContext: mockRumGetInternalContext,
     }
+    ;(window as any).DD_DEBUGGER = {
+      version: '0.0.1',
+    }
 
     registerCleanupTask(() => {
       delete (window as any).DD_RUM
+      delete (window as any).DD_DEBUGGER
       resetDebuggerTransport()
       clearProbes()
     })
