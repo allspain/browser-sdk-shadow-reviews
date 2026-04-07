@@ -731,7 +731,16 @@ export const typeAndDefinitionChecks: TestCase[] = [
   [{ instanceof: [{ ref: 'foo' }, 'string'] }, { foo: 'foo' }, true],
   [{ instanceof: [{ ref: 'foo' }, 'number'] }, { foo: 42 }, true],
   [{ instanceof: [{ ref: 'foo' }, 'number'] }, { foo: '42' }, false],
-  [{ instanceof: [{ ref: 'foo' }, 'bigint'] }, { foo: BigInt(42) }, true],
+  {
+    ast: { instanceof: [{ ref: 'foo' }, 'bigint'] },
+    vars: { foo: typeof BigInt !== 'undefined' ? BigInt(42) : undefined },
+    expected: typeof BigInt !== 'undefined' ? true : undefined,
+    before: () => {
+      if (typeof BigInt === 'undefined') {
+        pending('BigInt is not supported in this browser')
+      }
+    },
+  },
   [{ instanceof: [{ ref: 'foo' }, 'boolean'] }, { foo: false }, true],
   [{ instanceof: [{ ref: 'foo' }, 'boolean'] }, { foo: 0 }, false],
   [{ instanceof: [{ ref: 'foo' }, 'undefined'] }, { foo: undefined }, true],
