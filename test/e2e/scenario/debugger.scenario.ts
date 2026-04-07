@@ -1,25 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, camelcase */
 import { test, expect } from '@playwright/test'
-import type { Page, Route } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { createTest } from '../lib/framework'
+import type { Servers } from '../lib/framework/httpServers'
 
-/**
- * Intercepts the delivery API polling requests and responds with the given probes.
- * Must be called before the page navigates (i.e., before the test's `.run()` body executes).
- */
-async function mockDeliveryApi(page: Page, probes: object[]) {
-  await page.unroute('**/api/ui/debugger/probe-delivery')
-  await page.route('**/api/ui/debugger/probe-delivery', (route: Route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        nextCursor: '',
-        updates: probes,
-        deletions: [],
-      }),
-    })
-  )
+function setDebuggerProbes(servers: Servers, probes: object[]) {
+  servers.base.app.setDebuggerProbes(probes)
 }
 
 function makeProbe({
@@ -123,11 +109,11 @@ async function injectThrowingFunction(page: Page) {
 test.describe('debugger', () => {
   createTest('send debugger snapshot when instrumented function is called')
     .withDebugger()
-    .run(async ({ intakeRegistry, flushEvents, page, browserName }) => {
+    .run(async ({ intakeRegistry, flushEvents, page, browserName, servers }) => {
       test.skip(browserName !== 'chromium', 'Debugger tests require Chromium')
 
       const probe = makeProbe()
-      await mockDeliveryApi(page, [probe])
+      setDebuggerProbes(servers, [probe])
 
       await page.reload()
       await injectInstrumentedFunction(page)
@@ -153,11 +139,11 @@ test.describe('debugger', () => {
 
   createTest('capture function arguments and return value')
     .withDebugger()
-    .run(async ({ intakeRegistry, flushEvents, page, browserName }) => {
+    .run(async ({ intakeRegistry, flushEvents, page, browserName, servers }) => {
       test.skip(browserName !== 'chromium', 'Debugger tests require Chromium')
 
       const probe = makeProbe({ captureSnapshot: true })
-      await mockDeliveryApi(page, [probe])
+      setDebuggerProbes(servers, [probe])
 
       await page.reload()
       await injectInstrumentedFunction(page)
@@ -181,14 +167,14 @@ test.describe('debugger', () => {
 
   createTest('capture exception in snapshot on throw')
     .withDebugger()
-    .run(async ({ intakeRegistry, flushEvents, page, browserName }) => {
+    .run(async ({ intakeRegistry, flushEvents, page, browserName, servers }) => {
       test.skip(browserName !== 'chromium', 'Debugger tests require Chromium')
 
       const probe = makeProbe({
         typeName: 'TestModule',
         methodName: 'throwingFunction',
       })
-      await mockDeliveryApi(page, [probe])
+      setDebuggerProbes(servers, [probe])
 
       await page.reload()
       await injectThrowingFunction(page)
@@ -212,7 +198,7 @@ test.describe('debugger', () => {
 
   createTest('evaluate probe message template with expression segments')
     .withDebugger()
-    .run(async ({ intakeRegistry, flushEvents, page, browserName }) => {
+    .run(async ({ intakeRegistry, flushEvents, page, browserName, servers }) => {
       test.skip(browserName !== 'chromium', 'Debugger tests require Chromium')
 
       const probe = makeProbe({
@@ -224,7 +210,7 @@ test.describe('debugger', () => {
           { dsl: 'b', json: { ref: 'b' } },
         ],
       })
-      await mockDeliveryApi(page, [probe])
+      setDebuggerProbes(servers, [probe])
 
       await page.reload()
       await injectInstrumentedFunction(page)
@@ -241,7 +227,7 @@ test.describe('debugger', () => {
 
   createTest('do not send snapshot when probe condition is not met')
     .withDebugger()
-    .run(async ({ intakeRegistry, flushEvents, page, browserName }) => {
+    .run(async ({ intakeRegistry, flushEvents, page, browserName, servers }) => {
       test.skip(browserName !== 'chromium', 'Debugger tests require Chromium')
 
       const probe = makeProbe({
@@ -251,7 +237,7 @@ test.describe('debugger', () => {
           json: { eq: [{ ref: '$dd_return' }, 'match'] },
         },
       })
-      await mockDeliveryApi(page, [probe])
+      setDebuggerProbes(servers, [probe])
 
       await page.reload()
       await injectInstrumentedFunction(page)
@@ -267,7 +253,7 @@ test.describe('debugger', () => {
 
   createTest('send snapshot when probe condition is met')
     .withDebugger()
-    .run(async ({ intakeRegistry, flushEvents, page, browserName }) => {
+    .run(async ({ intakeRegistry, flushEvents, page, browserName, servers }) => {
       test.skip(browserName !== 'chromium', 'Debugger tests require Chromium')
 
       const probe = makeProbe({
@@ -277,7 +263,7 @@ test.describe('debugger', () => {
           json: { eq: [{ ref: '$dd_return' }, 'foobar'] },
         },
       })
-      await mockDeliveryApi(page, [probe])
+      setDebuggerProbes(servers, [probe])
 
       await page.reload()
       await injectInstrumentedFunction(page)
@@ -295,11 +281,11 @@ test.describe('debugger', () => {
   createTest('include RUM correlation data when RUM is active')
     .withRum()
     .withDebugger()
-    .run(async ({ intakeRegistry, flushEvents, page, browserName }) => {
+    .run(async ({ intakeRegistry, flushEvents, page, browserName, servers }) => {
       test.skip(browserName !== 'chromium', 'Debugger tests require Chromium')
 
       const probe = makeProbe()
-      await mockDeliveryApi(page, [probe])
+      setDebuggerProbes(servers, [probe])
 
       await page.reload()
       await injectInstrumentedFunction(page)

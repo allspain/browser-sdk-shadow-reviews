@@ -358,16 +358,6 @@ function declareTest(title: string, setupOptions: SetupOptions, factory: SetupFa
     servers.base.bindServerApp(createMockServerApp(servers, setup, setupOptions))
     servers.crossOrigin.bindServerApp(createMockServerApp(servers, setup))
 
-    if (setupOptions.debugger) {
-      await page.route('**/api/ui/debugger/probe-delivery', (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ nextCursor: '', updates: [], deletions: [] }),
-        })
-      )
-    }
-
     await setUpTest(browserLogs, testContext)
 
     try {
