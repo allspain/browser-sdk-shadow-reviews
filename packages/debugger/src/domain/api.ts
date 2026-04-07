@@ -1,6 +1,6 @@
 import type { Batch, Context, RumInternalContext } from '@datadog/browser-core'
 
-import { timeStampNow, display, buildTag, generateUUID } from '@datadog/browser-core'
+import { timeStampNow, display, buildTag, generateUUID, getGlobalObject } from '@datadog/browser-core'
 import type { BrowserWindow, DebuggerInitConfiguration } from '../entries/main'
 import { capture, captureFields } from './capture'
 import type { InitializedProbe } from './probes'
@@ -16,7 +16,8 @@ interface Rum {
 }
 
 // Cache hostname at module initialization since it won't change during the app lifetime
-const hostname = typeof window !== 'undefined' && window.location ? window.location.hostname : 'unknown'
+const globalObj = getGlobalObject<BrowserWindow & { DD_RUM?: Rum }>() // eslint-disable-line local-rules/disallow-side-effects
+const hostname = 'location' in globalObj ? globalObj.location.hostname : 'unknown'
 
 const threadName = detectThreadName() // eslint-disable-line local-rules/disallow-side-effects
 
@@ -272,8 +273,8 @@ function sendDebuggerSnapshot(probe: InitializedProbe, result: ActiveEntry): voi
         : undefined,
   }
 
-  const rumApi = (window as Window & { DD_RUM?: Rum }).DD_RUM
-  const debuggerApi = (window as BrowserWindow).DD_DEBUGGER!
+  const rumApi = globalObj.DD_RUM
+  const debuggerApi = globalObj.DD_DEBUGGER!
 
   // TODO: Fill out logger with the right information
   const logger = {

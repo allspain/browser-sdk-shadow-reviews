@@ -80,6 +80,12 @@ describe('capture', () => {
       expect(result).toEqual({ type: 'Date', value: '2024-01-01T00:00:00.000Z' })
     })
 
+    it('should capture invalid Date without throwing', () => {
+      const date = new Date('invalid')
+      const result = capture(date, defaultOpts)
+      expect(result).toEqual({ type: 'Date', value: 'Invalid Date' })
+    })
+
     it('should capture RegExp', () => {
       const regex = /test/gi
       const result = capture(regex, defaultOpts)
