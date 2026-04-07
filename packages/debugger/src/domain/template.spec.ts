@@ -87,6 +87,10 @@ describe('template', () => {
     })
 
     it('should inspect bigint', () => {
+      if (typeof BigInt === 'undefined') {
+        pending('BigInt is not supported in this browser')
+        return
+      }
       expect(browserInspect(BigInt(123))).toBe('123n')
     })
 
