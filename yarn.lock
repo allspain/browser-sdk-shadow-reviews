@@ -326,6 +326,14 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@datadog/browser-debugger@workspace:packages/debugger":
+  version: 0.0.0-use.local
+  resolution: "@datadog/browser-debugger@workspace:packages/debugger"
+  dependencies:
+    "@datadog/browser-core": "npm:6.32.0"
+  languageName: unknown
+  linkType: soft
+
 "@datadog/browser-logs@workspace:*, @datadog/browser-logs@workspace:packages/logs":
   version: 0.0.0-use.local
   resolution: "@datadog/browser-logs@workspace:packages/logs"
