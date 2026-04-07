@@ -251,8 +251,24 @@ export interface RumInitConfiguration extends InitConfiguration {
 
   /**
    * Enables collection of request and response headers on resource events.
-   * - `true`: collect a set of default headers (see {@link DEFAULT_TRACKED_RESOURCE_HEADERS})
-   * - `MatchOption[]`: collect default headers PLUS headers matching any item in the list
+   *
+   * - `true`: collect default headers (see {@link DEFAULT_TRACKED_RESOURCE_HEADERS}) for all URLs
+   * - `MatchOption[]`: collect default headers PLUS headers matching any item, for all URLs
+   * - `HeaderCaptureOption[]`: URL-scoped rules with independent request/response control
+   *
+   * A `HeaderCaptureOption` targets a specific URL pattern and lets you control which headers
+   * are captured per direction:
+   * - `url`: a {@link MatchOption} to scope the rule to matching resource URLs
+   * - `request` / `response`: `true` for default headers, `MatchOption[]` for custom header
+   * names, or `HeaderMatchOption[]` to also extract partial values via a RegExp
+   *
+   * A `HeaderMatchOption` pairs a header name matcher with an optional `extractor` RegExp.
+   * When set, only the first capture group (or the full match) is kept as the header value.
+   *
+   * Both formats can be mixed in the same array. When multiple rules match the same URL, their
+   * matchers are merged: a rule that omits `request` contributes no request matchers, but does not
+   * suppress request matchers from other matching rules. When two matchers both match the same
+   * header name, the first matcher's extractor is used.
    *
    * Headers whose names match a built-in sensitive-data pattern are always dropped, regardless
    * of the configured matchers. The pattern blocks headers whose names contain: `token`, `cookie`,
@@ -262,11 +278,17 @@ export interface RumInitConfiguration extends InitConfiguration {
    * @category Data Collection
    * @defaultValue false (disabled)
    * @example
-   * // Collect default headers plus custom ones
-   * trackResourceHeaders: ['x-request-id', /^x-custom-.+/, (name) => name.startsWith('x-org-')]
+   * // Collect default headers plus custom ones for all URLs
+   * trackResourceHeaders: ['x-request-id', /^x-custom-.+/]
+   * @example
+   * // URL-scoped rule: capture specific response headers only for calls to /api
+   * trackResourceHeaders: [{ url: /\/api\//, response: ['x-request-id', 'cache-control'] }]
+   * @example
+   * // Extract a partial value from a header
+   * trackResourceHeaders: [{ url: /\/api\//, response: [{ name: 'server-timing', extractor: /dur=(\d+)/ }] }]
    * @hidden
    */
-  trackResourceHeaders?: boolean | MatchOption[] | undefined
+  trackResourceHeaders?: boolean | Array<MatchOption | HeaderCaptureOption> | undefined
 
   /**
    * Enables collection of long task events.
@@ -333,6 +355,23 @@ export interface GraphQlUrlOption {
   trackResponseErrors?: boolean
 }
 
+export interface HeaderMatchOption {
+  name: MatchOption
+  extractor?: RegExp
+}
+
+export interface HeaderCaptureOption {
+  url: MatchOption
+  request?: true | MatchOption[] | HeaderMatchOption[]
+  response?: true | MatchOption[] | HeaderMatchOption[]
+}
+
+export interface HeaderCaptureRule {
+  url: MatchOption
+  requestMatchers: HeaderMatchOption[]
+  responseMatchers: HeaderMatchOption[]
+}
+
 export interface RumConfiguration extends Configuration {
   // Built from init configuration
   actionNameAttribute: string | undefined
@@ -351,7 +390,7 @@ export interface RumConfiguration extends Configuration {
   trackUserInteractions: boolean
   trackViewsManually: boolean
   trackResources: boolean
-  trackResourceHeaders: MatchOption[]
+  trackResourceHeaders: HeaderCaptureRule[]
   trackLongTasks: boolean
   trackBfcacheViews: boolean
   trackEarlyRequests: boolean
@@ -542,30 +581,101 @@ function validateAndBuildGraphQlOptions(initConfiguration: RumInitConfiguration)
   return graphQlOptions
 }
 
-function validateAndBuildTrackResourceHeaders(initConfiguration: RumInitConfiguration): MatchOption[] {
+function validateAndBuildTrackResourceHeaders(initConfiguration: RumInitConfiguration): HeaderCaptureRule[] {
   const option = initConfiguration.trackResourceHeaders
   if (option === undefined || option === false) {
     return []
   }
+
+  const defaultDirectionMatchers: HeaderMatchOption[] = DEFAULT_TRACKED_RESOURCE_HEADERS.map((h) => ({ name: h }))
+
   if (option === true) {
-    return DEFAULT_TRACKED_RESOURCE_HEADERS
+    return [{ url: () => true, requestMatchers: defaultDirectionMatchers, responseMatchers: defaultDirectionMatchers }]
   }
 
   if (!Array.isArray(option)) {
-    display.warn('trackResourceHeaders should be true or an array of MatchOption')
+    display.warn('trackResourceHeaders should be true or an array of MatchOption or HeaderCaptureOption')
     return []
   }
 
-  const userMatchers: MatchOption[] = []
+  if (option.length === 0) {
+    display.warn('trackResourceHeaders is an empty array, no headers will be captured')
+    return []
+  }
+
+  const rules: HeaderCaptureRule[] = []
+  let hasAddedDefaultsRule = false
+
   option.forEach((item, index) => {
-    if (isMatchOption(item)) {
-      userMatchers.push(typeof item === 'string' ? item.toLowerCase() : item)
+    if (isHeaderCaptureOption(item)) {
+      rules.push({
+        url: item.url,
+        requestMatchers: normalizeDirection('request', item.request, defaultDirectionMatchers, index),
+        responseMatchers: normalizeDirection('response', item.response, defaultDirectionMatchers, index),
+      })
+    } else if (isMatchOption(item)) {
+      if (!hasAddedDefaultsRule) {
+        hasAddedDefaultsRule = true
+        rules.push({
+          url: () => true,
+          requestMatchers: defaultDirectionMatchers,
+          responseMatchers: defaultDirectionMatchers,
+        })
+      }
+      const name = typeof item === 'string' ? item.toLowerCase() : item
+      rules.push({ url: () => true, requestMatchers: [{ name }], responseMatchers: [{ name }] })
     } else {
-      display.warn(`trackResourceHeaders[${index}] should be a string, RegExp, or function`)
+      display.warn(`trackResourceHeaders[${index}] should be a MatchOption or HeaderCaptureOption`)
     }
   })
 
-  return DEFAULT_TRACKED_RESOURCE_HEADERS.concat(userMatchers)
+  return rules
+}
+
+function isHeaderCaptureOption(item: unknown): item is HeaderCaptureOption {
+  return isIndexableObject(item) && 'url' in item && isMatchOption((item as unknown as HeaderCaptureOption).url)
+}
+
+function isHeaderMatchOption(item: unknown): item is HeaderMatchOption {
+  return isIndexableObject(item) && 'name' in item && isMatchOption((item as unknown as HeaderMatchOption).name)
+}
+
+type DirectionConfig = HeaderCaptureOption['request']
+
+function normalizeDirection(
+  direction: 'request' | 'response',
+  config: DirectionConfig,
+  defaultHMOs: HeaderMatchOption[],
+  ruleIndex: number
+): HeaderMatchOption[] {
+  if (config === true) {
+    return defaultHMOs
+  }
+  if (!Array.isArray(config)) {
+    if (config !== undefined) {
+      display.warn(
+        `trackResourceHeaders[${ruleIndex}].${direction} should be true or an array of MatchOption or HeaderMatchOption`
+      )
+    }
+    return []
+  }
+  const matchers: HeaderMatchOption[] = []
+  config.forEach((item, index) => {
+    if (isHeaderMatchOption(item)) {
+      if (item.extractor !== undefined && !(item.extractor instanceof RegExp)) {
+        display.warn(`trackResourceHeaders[${ruleIndex}].${direction}[${index}].extractor should be a RegExp`)
+      } else {
+        matchers.push({ ...item, name: typeof item.name === 'string' ? item.name.toLowerCase() : item.name })
+      }
+    } else if (isMatchOption(item)) {
+      matchers.push({ name: typeof item === 'string' ? item.toLowerCase() : item })
+    } else {
+      display.warn(
+        `trackResourceHeaders[${ruleIndex}].${direction}[${index}] should be a MatchOption or HeaderMatchOption`
+      )
+    }
+  })
+  return matchers
 }
 
 function hasGraphQlPayloadTracking(allowedGraphQlUrls: RumInitConfiguration['allowedGraphQlUrls']): boolean {
