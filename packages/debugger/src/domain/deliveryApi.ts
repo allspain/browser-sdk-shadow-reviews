@@ -1,5 +1,5 @@
 import type { TimeoutId } from '@datadog/browser-core'
-import { display, fetch, setInterval, clearInterval } from '@datadog/browser-core'
+import { display, fetch, getGlobalObject, mockable, setInterval, clearInterval } from '@datadog/browser-core'
 import { addProbe, removeProbe } from './probes'
 import type { Probe } from './probes'
 
@@ -36,6 +36,10 @@ let knownProbeIds = new Set<string>()
  * Requests are same-origin, so no explicit domain is needed.
  */
 export function startDeliveryApiPolling(config: DeliveryApiConfiguration): void {
+  if (!('location' in mockable(getGlobalObject)())) {
+    return
+  }
+
   if (pollIntervalId !== undefined) {
     display.warn('Debugger: Delivery API polling already started')
     return
