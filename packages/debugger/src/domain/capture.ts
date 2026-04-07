@@ -174,7 +174,11 @@ function captureObject(
 
   // Built-in objects with specialized serialization
   if (obj instanceof Date) {
-    return { type: 'Date', value: obj.toISOString() }
+    try {
+      return { type: 'Date', value: obj.toISOString() }
+    } catch {
+      return { type: 'Date', value: String(obj) }
+    }
   }
   if (obj instanceof RegExp) {
     return { type: 'RegExp', value: obj.toString() }
