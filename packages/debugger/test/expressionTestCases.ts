@@ -731,8 +731,7 @@ export const typeAndDefinitionChecks: TestCase[] = [
   [{ instanceof: [{ ref: 'foo' }, 'string'] }, { foo: 'foo' }, true],
   [{ instanceof: [{ ref: 'foo' }, 'number'] }, { foo: 42 }, true],
   [{ instanceof: [{ ref: 'foo' }, 'number'] }, { foo: '42' }, false],
-  // @ts-expect-error BigInt is not supported in ES5
-  [{ instanceof: [{ ref: 'foo' }, 'bigint'] }, { foo: 42n }, true],
+  [{ instanceof: [{ ref: 'foo' }, 'bigint'] }, { foo: BigInt(42) }, true],
   [{ instanceof: [{ ref: 'foo' }, 'boolean'] }, { foo: false }, true],
   [{ instanceof: [{ ref: 'foo' }, 'boolean'] }, { foo: 0 }, false],
   [{ instanceof: [{ ref: 'foo' }, 'undefined'] }, { foo: undefined }, true],
