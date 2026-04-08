@@ -1,7 +1,15 @@
 import { Observable } from '../../tools/observable'
 import { createValueHistory } from '../../tools/valueHistory'
 import type { RelativeTime } from '../../tools/utils/timeUtils'
-import { clocksOrigin, dateNow, ONE_MINUTE, ONE_SECOND, relativeNow } from '../../tools/utils/timeUtils'
+import {
+  clocksOrigin,
+  dateNow,
+  elapsed,
+  ONE_HOUR,
+  ONE_MINUTE,
+  ONE_SECOND,
+  relativeNow,
+} from '../../tools/utils/timeUtils'
 import { addEventListener, addEventListeners, DOM_EVENT } from '../../browser/addEventListener'
 import { clearInterval, clearTimeout, setInterval, setTimeout } from '../../tools/timer'
 import { mockable } from '../../tools/mockable'
@@ -56,6 +64,17 @@ export interface SessionContext {
 
 export const VISIBILITY_CHECK_DELAY = ONE_MINUTE
 const SESSION_CONTEXT_TIMEOUT_DELAY = SESSION_TIME_OUT_DELAY
+
+// Maximum duration for which we can send data related to a session.
+//
+// The backend behavior depends on how old the session is when it receives an event:
+// - Session started < 4h ago: the backend updates the session normally.
+// - Session started between 4h and 24h ago: the backend ignores the event (safe).
+// - Session started > 24h ago: the backend recreates a session with that id (problematic).
+//
+// We choose 12h as a threshold — safely between 4h and 24h — to avoid both recreating
+// sessions and discarding too many legitimate late events.
+const TRACKED_SESSION_MAX_AGE = ONE_HOUR * 12
 let stopCallbacks: Array<() => void> = []
 
 export function startSessionManager(
@@ -179,6 +198,9 @@ export function startSessionManager(
     return {
       findSession: (startTime, options) => sessionContextHistory.find(startTime, options),
       findTrackedSession: (startTime, options) => {
+        if (startTime !== undefined && elapsed(startTime, relativeNow()) > TRACKED_SESSION_MAX_AGE) {
+          return
+        }
         const session = sessionContextHistory.find(startTime, options)
 
         if (!session || session.id === 'invalid' || !isSampled(session.id, configuration.sessionSampleRate)) {
