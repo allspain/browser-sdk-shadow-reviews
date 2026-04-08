@@ -1,3 +1,4 @@
+import * as acorn from 'acorn'
 import {
   literals,
   references,
@@ -12,8 +13,10 @@ import {
   typeAndDefinitionChecks,
 } from '../../test'
 import type { TestCase } from '../../test'
+import { OLDEST_BROWSER_ECMA_VERSION } from '../../../../test/unit/browsers.conf'
 
 import { compile } from './expression'
+import { compileSegments } from './template'
 
 // Flatten all test cases into a single array
 const testCases: TestCase[] = [
@@ -146,6 +149,81 @@ describe('Expression language', () => {
       const code = typeof compiled === 'string' ? compiled : String(compiled)
       const result = eval(code) // eslint-disable-line no-eval
       expect(result).toBe(true)
+    })
+  })
+})
+
+// Validate that all compiled expressions produce JavaScript compatible with the oldest target browser.
+// The expression compiler generates code as strings evaluated at runtime via new Function(),
+// bypassing TypeScript compilation and webpack transpilation. This test catches usage of syntax
+// not supported by older browsers (e.g., optional chaining ?., optional catch binding, nullish coalescing ??).
+describe('browser compatibility of generated code', () => {
+  function assertECMAVersionCompatible(code: string, params: string[] = []) {
+    const functionCode = `function f(${params.join(', ')}) { ${code} }`
+    try {
+      acorn.parse(functionCode, { ecmaVersion: OLDEST_BROWSER_ECMA_VERSION, sourceType: 'script' })
+    } catch (e: unknown) {
+      fail(
+        `Generated code is not ES${OLDEST_BROWSER_ECMA_VERSION}-compatible: ${(e as Error).message}\n\nGenerated code:\n${code}`
+      )
+    }
+  }
+
+  describe('expressions', () => {
+    const testNameCounts = new Map<string, number>()
+
+    for (const testCase of testCases) {
+      let ast: any
+      let vars: Record<string, unknown> = {}
+      let suffix: string | undefined
+      let execute = true
+
+      if (Array.isArray(testCase)) {
+        ;[ast, vars] = testCase
+      } else {
+        ;({ ast, vars = {}, suffix, execute = true } = testCase)
+      }
+
+      if (execute === false) {
+        continue
+      }
+
+      const baseName = JSON.stringify(ast)
+      const uniqueName = makeUniqueName(baseName, testNameCounts)
+
+      it(uniqueName, () => {
+        const compiledResult = compile(ast)
+        const compiledCode = typeof compiledResult === 'string' ? compiledResult : String(compiledResult)
+        const code = suffix
+          ? `const result = (() => {
+              return ${compiledCode}
+            })()
+            ${suffix}
+            return result`
+          : `return ${compiledCode}`
+
+        assertECMAVersionCompatible(code, Object.keys(vars))
+      })
+    }
+  })
+
+  describe('template segments', () => {
+    it('should generate code compatible with the oldest target browser for compiled segments', () => {
+      const segmentsCode = compileSegments([
+        { str: 'Hello ' },
+        { dsl: 'name', json: { ref: 'name' } },
+        { str: '!' },
+      ])
+
+      assertECMAVersionCompatible(`return ${segmentsCode}`, ['$dd_inspect', 'name'])
+    })
+
+    it('should generate code compatible with the oldest target browser for segments with complex expressions', () => {
+      const segmentsCode = compileSegments([
+        { dsl: 'obj.field', json: { getmember: [{ ref: 'obj' }, 'field'] } },
+      ])
+
+      assertECMAVersionCompatible(`return ${segmentsCode}`, ['$dd_inspect', 'obj'])
     })
   })
 })
