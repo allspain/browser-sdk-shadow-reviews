@@ -132,7 +132,7 @@ export function compile(node: ExpressionNode): string | number | boolean | null 
       try {
         ${compile(value as ExpressionNode)}
         return true
-      } catch {
+      } catch (e) {
         return false
       }
     })()`
