@@ -18,6 +18,9 @@
     "build:bundle": "node ../../scripts/build/build-package.ts --bundle datadog-debugger.js",
     "prepack": "yarn build"
   },
+  "devDependencies": {
+    "acorn": "8.16.0"
+  },
   "dependencies": {
     "@datadog/browser-core": "6.32.0"
   },
