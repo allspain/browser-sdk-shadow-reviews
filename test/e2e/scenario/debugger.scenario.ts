@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createTest } from '../lib/framework'
-import type { Servers } from '../lib/framework/httpServers'
+import type { Servers } from '../lib/framework'
 
 function setDebuggerProbes(servers: Servers, probes: object[]) {
   servers.base.app.setDebuggerProbes(probes)
