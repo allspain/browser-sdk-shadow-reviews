@@ -39,6 +39,8 @@ export type {
   OnRumStartOptions,
   PropagatorType,
   FeatureFlagsForEvents,
+  HeaderCaptureByUrlOption,
+  HeaderMatcher,
 
   // Events
   CommonProperties,
