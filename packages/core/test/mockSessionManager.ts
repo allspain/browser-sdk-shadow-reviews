@@ -1,6 +1,8 @@
 import type { SessionManager, startSessionManager } from '@datadog/browser-core'
 import { Observable } from '../src/tools/observable'
 import { noop } from '../src/tools/utils/functionUtils'
+import { dateNow } from '../src/tools/utils/timeUtils'
+import type { TimeStamp } from '../src/tools/utils/timeUtils'
 import { LOW_HASH_UUID } from './sampling'
 
 export interface SessionManagerMock extends SessionManager {
@@ -26,12 +28,12 @@ export function createSessionManagerMock(): SessionManagerMock {
   return {
     findSession: () => {
       if (sessionStatus === SessionStatus.TRACKED && sessionIsActive) {
-        return { id, isReplayForced: forcedReplay, anonymousId: 'device-123' }
+        return { id, isReplayForced: forcedReplay, anonymousId: 'device-123', createdAt: dateNow() as TimeStamp }
       }
     },
     findTrackedSession: (_startTime, options) => {
       if (sessionStatus === SessionStatus.TRACKED && (sessionIsActive || options?.returnInactive)) {
-        return { id, anonymousId: 'device-123', isReplayForced: forcedReplay }
+        return { id, anonymousId: 'device-123', isReplayForced: forcedReplay, createdAt: dateNow() as TimeStamp }
       }
     },
     expire() {

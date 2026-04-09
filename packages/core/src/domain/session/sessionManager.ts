@@ -1,7 +1,14 @@
 import { Observable } from '../../tools/observable'
 import { createValueHistory } from '../../tools/valueHistory'
-import type { RelativeTime } from '../../tools/utils/timeUtils'
-import { clocksOrigin, dateNow, ONE_MINUTE, ONE_SECOND, relativeNow } from '../../tools/utils/timeUtils'
+import type { RelativeTime, TimeStamp } from '../../tools/utils/timeUtils'
+import {
+  clocksOrigin,
+  dateNow,
+  ONE_HOUR,
+  ONE_MINUTE,
+  ONE_SECOND,
+  relativeNow,
+} from '../../tools/utils/timeUtils'
 import { addEventListener, addEventListeners, DOM_EVENT } from '../../browser/addEventListener'
 import { clearInterval, clearTimeout, setInterval, setTimeout } from '../../tools/timer'
 import { mockable } from '../../tools/mockable'
@@ -52,10 +59,22 @@ export interface SessionContext {
   id: string
   anonymousId?: string | undefined
   isReplayForced?: boolean
+  createdAt: TimeStamp
 }
 
 export const VISIBILITY_CHECK_DELAY = ONE_MINUTE
 const SESSION_CONTEXT_TIMEOUT_DELAY = SESSION_TIME_OUT_DELAY
+
+// Maximum duration for which we can send data related to a session.
+//
+// The backend behavior depends on how old the session is when it receives an event:
+// - Session started < 4h ago: the backend updates the session normally.
+// - Session started between 4h and 24h ago: the backend ignores the event (safe).
+// - Session started > 24h ago: the backend recreates a session with that id (problematic).
+//
+// We choose 12h as a threshold — safely between 4h and 24h — to avoid both recreating
+// sessions and discarding too many legitimate late events.
+const TRACKED_SESSION_MAX_AGE = ONE_HOUR * 12
 let stopCallbacks: Array<() => void> = []
 
 export function startSessionManager(
@@ -185,6 +204,10 @@ export function startSessionManager(
           return
         }
 
+        if (dateNow() - session.createdAt > TRACKED_SESSION_MAX_AGE) {
+          return
+        }
+
         return session
       },
       renewObservable,
@@ -260,11 +283,14 @@ export function startSessionManager(
   }
 
   function buildSessionContext(sessionState: SessionState): SessionContext {
+    const createdAt = (sessionState.created ? Number(sessionState.created) : dateNow()) as TimeStamp
+
     if (!sessionState.id) {
       return {
         id: 'invalid',
         isReplayForced: false,
         anonymousId: undefined,
+        createdAt,
       }
     }
 
@@ -272,6 +298,7 @@ export function startSessionManager(
       id: sessionState.id,
       isReplayForced: !!sessionState.forcedReplay,
       anonymousId: sessionState.anonymousId,
+      createdAt,
     }
   }
 }
@@ -282,6 +309,7 @@ export function startSessionManagerStub(onReady: (sessionManager: SessionManager
     id: stubSessionId,
     isReplayForced: false,
     anonymousId: undefined,
+    createdAt: dateNow() as TimeStamp,
   }
   onReady({
     findSession: () => sessionContext,
