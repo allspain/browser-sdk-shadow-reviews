@@ -39,6 +39,8 @@ export type {
   OnRumStartOptions,
   PropagatorType,
   FeatureFlagsForEvents,
+  MatchHeader,
+  DEFAULT_TRACKED_RESOURCE_HEADERS,
 
   // Events
   CommonProperties,
