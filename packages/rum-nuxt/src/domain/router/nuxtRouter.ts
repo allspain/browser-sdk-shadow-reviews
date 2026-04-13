@@ -6,6 +6,7 @@ const NESTED_CATCH_ALL_PARAM = '([^/]*)*'
 const NORMALIZE_NUXT_PATH_REGEXP = /\\(.)|:([\w.]+)(\(\.\*\)\*|\(\[\^\/\]\*\)\*|\?|\(\))?/g
 
 export function startTrackingNuxtViews(rumPublicApi: RumPublicApi, router: Router) {
+  // When tracking starts after the initial navigation already resolved, emit the first view immediately.
   if (router.currentRoute.value.matched.length > 0) {
     rumPublicApi.startView(computeNuxtViewName(router.currentRoute.value.matched))
   }
@@ -14,6 +15,7 @@ export function startTrackingNuxtViews(rumPublicApi: RumPublicApi, router: Route
     if (failure) {
       return
     }
+    // START_LOCATION has no matched records, so let the first real navigation create the initial view.
     if (from.matched.length > 0 && to.path === from.path && to.hash === from.hash) {
       return
     }
