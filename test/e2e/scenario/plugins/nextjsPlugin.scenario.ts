@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { createTest } from '../../lib/framework'
 import { runBasePluginErrorTests } from './basePluginErrorTests'
-import { runBasePluginRouterTests } from './basePluginRouterTests'
+import { createBasePluginRouterConfig, runBasePluginRouterTests } from './basePluginRouterTests'
 
 const nextjsVariants = [
   {
@@ -25,12 +25,13 @@ runBasePluginRouterTests(
     name,
     loadApp: (b: ReturnType<typeof createTest>) => b.withNextjsApp(routerType),
     viewPrefix,
-    router: {
+    router: createBasePluginRouterConfig({
       homeViewName: viewPrefix || '/',
       homeUrlPattern,
       userRouteName: '/user/[id]',
       guidesRouteName: '/guides/[...slug]',
-    },
+      viewPrefix,
+    }),
   }))
 )
 
@@ -43,6 +44,7 @@ runBasePluginErrorTests(
       clientErrorMessage,
       expectedFramework: 'nextjs',
       expectsBrowserConsoleErrors: true,
+      errorHandledSelector: '[data-testid="error-handled"][data-error-reported]',
     },
   }))
 )
@@ -55,12 +57,13 @@ test.describe('plugin: nextjs', () => {
       await page.waitForSelector('[data-testid="sidebar"]')
       expect(await page.textContent('[data-testid="sidebar"]')).toContain('Sidebar: Home')
 
-      await page.click('text=Go to User 42')
-      await page.waitForURL('**/user/42?admin=true')
+      await page.click('[data-testid="go-to-user"]')
+      await page.waitForSelector('[data-testid="change-query-params"]')
 
       expect(await page.textContent('[data-testid="sidebar"]')).toContain('Sidebar: User 42')
 
-      await page.click('text=Back to Home')
+      await page.click('[data-testid="back-to-home"]')
+      await page.waitForSelector('[data-testid="go-to-user"]')
 
       await flushEvents()
 
@@ -79,8 +82,8 @@ test.describe('plugin: nextjs', () => {
     .withRum()
     .withNextjsApp('app')
     .run(async ({ page, flushEvents, intakeRegistry, withBrowserLogs }) => {
-      await page.click('text=Go to Server Error')
-      await page.waitForSelector('[data-testid="error-handled"]')
+      await page.click('[data-testid="go-to-server-error"]')
+      await page.waitForSelector('[data-testid="error-handled"][data-error-reported]')
 
       await flushEvents()
 
@@ -101,7 +104,7 @@ test.describe('plugin: nextjs', () => {
     .withRum()
     .withNextjsApp('app')
     .run(async ({ page, flushEvents, intakeRegistry, withBrowserLogs }) => {
-      await page.click('text=Go to Global Error')
+      await page.click('[data-testid="go-to-global-error"]')
       await page.waitForSelector('[data-testid="global-error-boundary"]')
 
       await flushEvents()

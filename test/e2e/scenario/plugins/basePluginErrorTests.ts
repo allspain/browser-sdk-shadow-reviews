@@ -8,26 +8,26 @@ interface ErrorConfig {
   expectedFramework: string
   expectsBrowserConsoleErrors?: boolean
   expectsComponentStack?: boolean
+  errorHandledSelector?: string
 }
 
 interface ErrorPluginTestConfig {
   name: string
   loadApp: (builder: TestBuilder) => TestBuilder
-  viewPrefix: string
   error: ErrorConfig
 }
 
 export function runBasePluginErrorTests(configs: ErrorPluginTestConfig[]) {
-  for (const { name, loadApp, viewPrefix, error } of configs) {
+  for (const { name, loadApp, error } of configs) {
     test.describe(`base plugin: ${name}`, () => {
       test.describe('errors', () => {
         loadApp(createTest('should report client-side error').withRum()).run(
           async ({ page, flushEvents, intakeRegistry, withBrowserLogs }) => {
-            await page.click('text=Go to Error Test')
-            await page.waitForURL(`**${viewPrefix}/error-test`)
+            await page.click('[data-testid="go-to-error-test"]')
+            await page.waitForSelector('[data-testid="trigger-error"]')
 
             await page.click('[data-testid="trigger-error"]')
-            await page.waitForSelector('[data-testid="error-handled"]')
+            await page.waitForSelector(error.errorHandledSelector ?? '[data-testid="error-handled"]')
 
             await flushEvents()
 

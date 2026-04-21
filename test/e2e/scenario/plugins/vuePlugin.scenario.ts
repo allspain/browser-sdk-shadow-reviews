@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { createTest } from '../../lib/framework'
 import { runBasePluginErrorTests } from './basePluginErrorTests'
-import { runBasePluginRouterTests } from './basePluginRouterTests'
+import { createBasePluginRouterConfig, runBasePluginRouterTests } from './basePluginRouterTests'
 
 const vueBasePluginConfig = {
   name: 'vue',
@@ -12,12 +12,13 @@ const vueBasePluginConfig = {
 runBasePluginRouterTests([
   {
     ...vueBasePluginConfig,
-    router: {
+    router: createBasePluginRouterConfig({
       homeViewName: '/',
       homeUrlPattern: '**/',
       userRouteName: '/user/:id',
       guidesRouteName: '/guides/:catchAll(.*)*',
-    },
+      viewPrefix: '',
+    }),
   },
 ])
 
@@ -37,8 +38,10 @@ test.describe('plugin: vue', () => {
     .withRum()
     .withVueApp()
     .run(async ({ page, flushEvents, intakeRegistry }) => {
-      await page.click('text=Go to Error Test')
+      await page.click('[data-testid="go-to-error-test"]')
+      await page.waitForSelector('[data-testid="trigger-error"]')
       await page.click('[data-testid="trigger-error"]')
+      await page.waitForSelector('[data-testid="error-handled"]')
 
       await flushEvents()
 
