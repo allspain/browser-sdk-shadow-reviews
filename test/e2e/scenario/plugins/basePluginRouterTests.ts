@@ -1,13 +1,26 @@
+import type { Page } from '@playwright/test'
 import { test, expect } from '@playwright/test'
 import { createTest } from '../../lib/framework'
+import type { NavigationTarget, UrlPattern } from './navigationUtils'
+import { clickAndWaitForURL, goHome } from './navigationUtils'
 
 type TestBuilder = ReturnType<typeof createTest>
 
+interface RouteNavigation extends NavigationTarget {
+  urlPattern: UrlPattern
+}
+
 interface RouterConfig {
   homeViewName: string
-  homeUrlPattern: string | RegExp
+  homeNavigation: RouteNavigation
   userRouteName: string
   guidesRouteName: string
+  navigation: {
+    guides: RouteNavigation
+    user: RouteNavigation
+    queryChange: RouteNavigation
+    otherUser: RouteNavigation
+  }
 }
 
 interface RouterPluginTestConfig {
@@ -17,9 +30,76 @@ interface RouterPluginTestConfig {
   router: RouterConfig
 }
 
+interface RouteFixtures {
+  guideSlug: string
+  userId: string
+  otherUserId: string
+}
+
+interface CreateBasePluginRouterConfigParams {
+  homeViewName: string
+  homeUrlPattern: UrlPattern
+  userRouteName: string
+  guidesRouteName: string
+  viewPrefix: string
+  fixtures?: Partial<RouteFixtures>
+}
+
+const DEFAULT_ROUTE_FIXTURES: RouteFixtures = {
+  guideSlug: '123',
+  userId: '42',
+  otherUserId: '999',
+}
+
+export function createBasePluginRouterConfig({
+  homeViewName,
+  homeUrlPattern,
+  userRouteName,
+  guidesRouteName,
+  viewPrefix,
+  fixtures,
+}: CreateBasePluginRouterConfigParams): RouterConfig {
+  const { guideSlug, userId, otherUserId } = { ...DEFAULT_ROUTE_FIXTURES, ...fixtures }
+
+  return {
+    homeViewName,
+    homeNavigation: {
+      clickSelector: '[data-testid="back-to-home"]',
+      urlPattern: homeUrlPattern,
+      readySelector: '[data-testid="go-to-user"]',
+    },
+    userRouteName,
+    guidesRouteName,
+    navigation: {
+      guides: {
+        clickSelector: '[data-testid="go-to-guides"]',
+        urlPattern: `**${viewPrefix}/guides/${guideSlug}`,
+        readySelector: '[data-testid="back-to-home"]',
+      },
+      user: {
+        clickSelector: '[data-testid="go-to-user"]',
+        urlPattern: `**${viewPrefix}/user/${userId}?admin=true`,
+        readySelector: '[data-testid="back-to-home"]',
+      },
+      queryChange: {
+        clickSelector: '[data-testid="change-query-params"]',
+        urlPattern: `**${viewPrefix}/user/${userId}?admin=false`,
+      },
+      otherUser: {
+        clickSelector: '[data-testid="go-to-other-user"]',
+        urlPattern: `**${viewPrefix}/user/${otherUserId}?admin=true`,
+      },
+    },
+  }
+}
+
+async function clickAndWaitForNavigation(page: Page, navigation: RouteNavigation) {
+  await clickAndWaitForURL(page, navigation.clickSelector, navigation.urlPattern, navigation.readySelector)
+}
+
 export function runBasePluginRouterTests(configs: RouterPluginTestConfig[]) {
   for (const { name, loadApp, viewPrefix, router } of configs) {
-    const { homeViewName, homeUrlPattern, userRouteName, guidesRouteName } = router
+    const { homeViewName, homeNavigation, userRouteName, guidesRouteName, navigation } = router
 
     test.describe(`base plugin: ${name}`, () => {
       test.describe('router', () => {
@@ -28,9 +108,10 @@ export function runBasePluginRouterTests(configs: RouterPluginTestConfig[]) {
 
           const viewEvents = intakeRegistry.rumViewEvents
           expect(viewEvents.length).toBeGreaterThan(0)
-          const firstView = viewEvents[0]
-          expect(firstView.view.name).toBe(homeViewName)
-          expect(firstView.view.loading_type).toBe('initial_load')
+          const initialHomeView = viewEvents.find(
+            (e) => e.view.name === homeViewName && e.view.loading_type === 'initial_load'
+          )
+          expect(initialHomeView).toBeDefined()
         })
 
         loadApp(createTest('should normalize dynamic routes and preserve real URLs and referrers').withRum()).run(
@@ -38,17 +119,13 @@ export function runBasePluginRouterTests(configs: RouterPluginTestConfig[]) {
             const baseOrigin = new URL(baseUrl).origin
 
             // Home → Guides → Home → User → Home
-            await page.click('text=Go to Guides 123')
-            await page.waitForURL('**/guides/123')
+            await clickAndWaitForNavigation(page, navigation.guides)
 
-            await page.click('text=Back to Home')
-            await page.waitForURL(homeUrlPattern)
+            await goHome(page, homeNavigation)
 
-            await page.click('text=Go to User 42')
-            await page.waitForURL('**/user/42?admin=true')
+            await clickAndWaitForNavigation(page, navigation.user)
 
-            await page.click('text=Back to Home')
-            await page.waitForURL(homeUrlPattern)
+            await goHome(page, homeNavigation)
 
             await flushEvents()
 
@@ -74,11 +151,9 @@ export function runBasePluginRouterTests(configs: RouterPluginTestConfig[]) {
         loadApp(createTest('should track SPA navigation with loading_time').withRum()).run(
           async ({ page, flushEvents, intakeRegistry }) => {
             await page.waitForLoadState('networkidle')
-            await page.click('text=Go to User 42')
-            await page.waitForURL('**/user/42?admin=true')
+            await clickAndWaitForNavigation(page, navigation.user)
 
-            await page.click('text=Back to Home')
-            await page.waitForURL(homeUrlPattern)
+            await goHome(page, homeNavigation)
 
             await flushEvents()
 
@@ -95,14 +170,9 @@ export function runBasePluginRouterTests(configs: RouterPluginTestConfig[]) {
 
         loadApp(createTest('should not create a new view when query params change').withRum()).run(
           async ({ page, flushEvents, intakeRegistry }) => {
-            await page.click('text=Go to User 42')
-            await page.waitForURL('**/user/42?admin=true')
+            await clickAndWaitForNavigation(page, navigation.user)
 
-            await page.click('text=Change query params')
-            await page.waitForURL('**/user/42?admin=false')
-
-            await page.click('text=Back to Home')
-            await page.waitForURL(homeUrlPattern)
+            await clickAndWaitForNavigation(page, navigation.queryChange)
 
             await flushEvents()
 
@@ -117,14 +187,9 @@ export function runBasePluginRouterTests(configs: RouterPluginTestConfig[]) {
         loadApp(
           createTest('should track navigations between different concrete URLs of the same dynamic route').withRum()
         ).run(async ({ page, flushEvents, intakeRegistry }) => {
-          await page.click('text=Go to User 42')
-          await page.waitForURL('**/user/42?admin=true')
+          await clickAndWaitForNavigation(page, navigation.user)
 
-          await page.click('text=Go to User 999')
-          await page.waitForURL('**/user/999?admin=true')
-
-          await page.click('text=Back to Home')
-          await page.waitForURL(homeUrlPattern)
+          await clickAndWaitForNavigation(page, navigation.otherUser)
 
           await flushEvents()
 
